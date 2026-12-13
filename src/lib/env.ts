@@ -46,8 +46,10 @@ const schema = z
     GITHUB_CLIENT_ID: z.string().optional(),
     GITHUB_CLIENT_SECRET: z.string().optional(),
 
-    // ── Email via Resend (optional — emails no-op without it) ─────────────
+    // ── Email via Resend or Sequenzy (optional — emails no-op without it) ──
+    EMAIL_PROVIDER: z.enum(["resend", "sequenzy"]).optional(),
     RESEND_API_KEY: z.string().optional(),
+    SEQUENZY_API_KEY: z.string().optional(),
     EMAIL_FROM: z.string().default("AI SaaS Starter <onboarding@resend.dev>"),
 
     // ── Stripe ────────────────────────────────────────────────────────────
@@ -178,7 +180,11 @@ export function deriveFeatures(e: Env) {
     /** Show the "Continue with GitHub" button. */
     githubOAuth: Boolean(e.GITHUB_CLIENT_ID),
     /** Send real emails (magic links require this). */
-    email: Boolean(e.RESEND_API_KEY),
+    email: Boolean(
+      e.EMAIL_PROVIDER === "sequenzy"
+        ? e.SEQUENZY_API_KEY
+        : e.RESEND_API_KEY || e.SEQUENZY_API_KEY,
+    ),
     /** Distributed rate limiting; otherwise per-instance in-memory. */
     redisRateLimit: Boolean(e.UPSTASH_REDIS_REST_URL),
     /** Store generated images in Vercel Blob; otherwise ./.generated (dev). */

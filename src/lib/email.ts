@@ -4,6 +4,7 @@ import { render } from "@react-email/render";
 import { Resend } from "resend";
 
 import { env, features } from "@/lib/env";
+import { sendViaSequenzy } from "@/lib/sequenzy";
 
 // Transactional email. Templates live in src/emails/ (preview them with
 // `pnpm email:dev`); plain-text callers may pass `text` instead of `react`.
@@ -11,7 +12,12 @@ import { env, features } from "@/lib/env";
 // (graceful degradation, see AGENTS.md gotchas). Never log bodies or URLs —
 // they contain single-use tokens.
 
-const resend = features.email ? new Resend(env.RESEND_API_KEY) : null;
+const useSequenzy =
+  env.EMAIL_PROVIDER === "sequenzy" ||
+  (!env.RESEND_API_KEY && Boolean(env.SEQUENZY_API_KEY));
+
+const resend =
+  !useSequenzy && env.RESEND_API_KEY ? new Resend(env.RESEND_API_KEY) : null;
 
 type SendEmailInput = {
   to: string;
@@ -19,9 +25,9 @@ type SendEmailInput = {
 } & ({ react: ReactElement; text?: never } | { text: string; react?: never });
 
 export async function sendEmail(input: SendEmailInput): Promise<void> {
-  if (!resend) {
+  if (!features.email) {
     console.warn(
-      `[email] RESEND_API_KEY is not set — "${input.subject}" to ${input.to} was not sent.`,
+      `[email] No email provider API key is set — "${input.subject}" to ${input.to} was not sent.`,
     );
     return;
   }
@@ -30,6 +36,25 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
   const text = input.react
     ? await render(input.react, { plainText: true })
     : input.text;
+
+  if (useSequenzy && env.SEQUENZY_API_KEY) {
+    await sendViaSequenzy({
+      apiKey: env.SEQUENZY_API_KEY,
+      from: env.EMAIL_FROM,
+      to: input.to,
+      subject: input.subject,
+      html,
+      text,
+    });
+    return;
+  }
+
+  if (!resend) {
+    console.warn(
+      `[email] RESEND_API_KEY is not set — "${input.subject}" to ${input.to} was not sent.`,
+    );
+    return;
+  }
 
   const { error } = await resend.emails.send({
     from: env.EMAIL_FROM,
